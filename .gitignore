@@ -3,3 +3,6 @@ __pycache__/
 .env
 *.local
 output.csv
+
+# Eval run outputs (keep the folder and the committed baseline)
+evals/results/*.json

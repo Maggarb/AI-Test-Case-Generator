@@ -1,0 +1,619 @@
+[
+  {
+    "id": "password_reset",
+    "requirement": "Feature: Password Reset\n\nUsers can reset their password via a \"Forgot Password\" link on the login page.\n\n- User enters their registered email address.\n- If the email exists, the system sends a password reset link valid for 1 hour.\n- The user clicks the link and is taken to a \"Set New Password\" page.\n- The new password must be at least 8 characters and include at least 1 number.\n- After successfully resetting, the user is redirected to the login page with a confirmation message.\n- All existing sessions for that user should be invalidated after a successful password reset.",
+    "min_cases": 8,
+    "required_scenarios": [
+      {
+        "name": "unregistered email",
+        "keywords": [
+          "unregistered",
+          "not registered",
+          "non-existent",
+          "nonexistent",
+          "does not exist",
+          "unknown email",
+          "not exist"
+        ]
+      },
+      {
+        "name": "expired link",
+        "keywords": [
+          "expired",
+          "expires",
+          "after 1 hour",
+          "after an hour",
+          "more than 1 hour",
+          "after 60 minutes"
+        ]
+      },
+      {
+        "name": "password too short",
+        "keywords": [
+          "fewer than 8",
+          "less than 8",
+          "7 characters",
+          "too short",
+          "shorter than 8"
+        ]
+      },
+      {
+        "name": "password without number",
+        "keywords": [
+          "no number",
+          "without a number",
+          "without number",
+          "no digit",
+          "without a digit",
+          "lacks a number",
+          "only letters"
+        ]
+      },
+      {
+        "name": "sessions invalidated",
+        "keywords": [
+          "session",
+          "logged out",
+          "signed out",
+          "invalidated"
+        ]
+      },
+      {
+        "name": "redirect with confirmation",
+        "keywords": [
+          "redirect",
+          "confirmation message"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "login_lockout",
+    "requirement": "Feature: User Login\n\n- Users log in with email and password.\n- After 5 consecutive failed attempts the account is locked for 15 minutes.\n- A locked account shows the message \"Account temporarily locked\" even if the correct password is entered.\n- A successful login resets the failed attempt counter.\n- A \"Remember me\" checkbox keeps the user logged in for 30 days.",
+    "min_cases": 8,
+    "required_scenarios": [
+      {
+        "name": "valid login",
+        "keywords": [
+          "valid credentials",
+          "correct password",
+          "valid email and password",
+          "successful login",
+          "successfully log"
+        ]
+      },
+      {
+        "name": "wrong password",
+        "keywords": [
+          "incorrect password",
+          "wrong password",
+          "invalid password",
+          "invalid credentials"
+        ]
+      },
+      {
+        "name": "lockout after 5 failures",
+        "keywords": [
+          "5 failed",
+          "five failed",
+          "5 consecutive",
+          "fifth",
+          "5th",
+          "locked"
+        ]
+      },
+      {
+        "name": "correct password while locked",
+        "keywords": [
+          "while locked",
+          "locked account",
+          "even with correct",
+          "even if the correct",
+          "even when the correct"
+        ]
+      },
+      {
+        "name": "counter reset on success",
+        "keywords": [
+          "counter",
+          "reset the failed",
+          "resets the failed",
+          "after a successful login"
+        ]
+      },
+      {
+        "name": "remember me",
+        "keywords": [
+          "remember me",
+          "30 days"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shopping_cart",
+    "requirement": "Feature: Shopping Cart\n\n- Users can add products to the cart from the product page.\n- Quantity per product must be between 1 and 10.\n- Users can change the quantity or remove an item from the cart.\n- The cart total is recalculated immediately after every change.\n- An empty cart shows the message \"Your cart is empty\".\n- Cart contents are kept when the user logs out and logs in again.",
+    "min_cases": 8,
+    "required_scenarios": [
+      {
+        "name": "add product",
+        "keywords": [
+          "add a product",
+          "add product",
+          "add an item",
+          "add item",
+          "adds a product"
+        ]
+      },
+      {
+        "name": "quantity below minimum",
+        "keywords": [
+          "quantity 0",
+          "quantity of 0",
+          "quantity to 0",
+          "zero",
+          "below 1",
+          "less than 1",
+          "negative quantity",
+          "-1"
+        ]
+      },
+      {
+        "name": "quantity above maximum",
+        "keywords": [
+          "quantity 11",
+          "quantity of 11",
+          "quantity to 11",
+          "more than 10",
+          "above 10",
+          "exceeding 10",
+          "greater than 10",
+          "over 10"
+        ]
+      },
+      {
+        "name": "boundary quantities",
+        "keywords": [
+          "quantity 10",
+          "quantity of 10",
+          "quantity 1 ",
+          "quantity of 1 ",
+          "maximum quantity",
+          "minimum quantity"
+        ]
+      },
+      {
+        "name": "remove item",
+        "keywords": [
+          "remove"
+        ]
+      },
+      {
+        "name": "total recalculation",
+        "keywords": [
+          "recalculat",
+          "cart total",
+          "total updates",
+          "total is updated",
+          "updated total",
+          "total changes",
+          "total price"
+        ]
+      },
+      {
+        "name": "empty cart message",
+        "keywords": [
+          "your cart is empty",
+          "empty cart"
+        ]
+      },
+      {
+        "name": "cart persists after re-login",
+        "keywords": [
+          "log out",
+          "logs out",
+          "logout",
+          "logged out",
+          "log in again",
+          "logs in again",
+          "persist"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "registration",
+    "requirement": "Feature: Account Registration\n\n- Users register with name, email, password and date of birth.\n- Email addresses must be unique and in a valid format.\n- The password must be at least 8 characters and contain 1 uppercase letter and 1 number.\n- Users must be at least 18 years old.\n- After registering, the user receives a verification email and cannot log in until the email is verified.",
+    "min_cases": 8,
+    "required_scenarios": [
+      {
+        "name": "successful registration",
+        "keywords": [
+          "valid data",
+          "valid details",
+          "valid information",
+          "successful registration",
+          "successfully register",
+          "all valid",
+          "valid name"
+        ]
+      },
+      {
+        "name": "duplicate email",
+        "keywords": [
+          "duplicate",
+          "already registered",
+          "already exists",
+          "already in use",
+          "existing email"
+        ]
+      },
+      {
+        "name": "invalid email format",
+        "keywords": [
+          "invalid email",
+          "email format",
+          "missing @",
+          "without @",
+          "invalid format"
+        ]
+      },
+      {
+        "name": "weak password",
+        "keywords": [
+          "no uppercase",
+          "without uppercase",
+          "without an uppercase",
+          "no number",
+          "without a number",
+          "too short",
+          "fewer than 8",
+          "less than 8"
+        ]
+      },
+      {
+        "name": "under 18",
+        "keywords": [
+          "under 18",
+          "17 years",
+          "younger than 18",
+          "below 18",
+          "minor",
+          "less than 18"
+        ]
+      },
+      {
+        "name": "exactly 18",
+        "keywords": [
+          "exactly 18",
+          "18th birthday",
+          "turns 18",
+          "turning 18",
+          "18 years old today",
+          "age of 18",
+          "aged 18"
+        ]
+      },
+      {
+        "name": "login before verification",
+        "keywords": [
+          "before verif",
+          "unverified",
+          "not verified",
+          "without verif",
+          "until the email is verified",
+          "before email verification"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "search",
+    "requirement": "Feature: Product Search\n\n- Users can search products by keyword.\n- The search needs at least 2 characters; shorter input shows \"Enter at least 2 characters\".\n- Search is case-insensitive.\n- Results are shown 20 per page with pagination.\n- If nothing matches, the message \"No products found\" is shown.",
+    "min_cases": 7,
+    "required_scenarios": [
+      {
+        "name": "keyword match",
+        "keywords": [
+          "matching keyword",
+          "valid keyword",
+          "existing product",
+          "keyword that matches",
+          "valid search term",
+          "valid search"
+        ]
+      },
+      {
+        "name": "too-short input",
+        "keywords": [
+          "1 character",
+          "one character",
+          "single character",
+          "fewer than 2",
+          "less than 2",
+          "at least 2 characters"
+        ]
+      },
+      {
+        "name": "exactly 2 characters",
+        "keywords": [
+          "exactly 2",
+          "2 characters",
+          "two characters"
+        ]
+      },
+      {
+        "name": "case insensitivity",
+        "keywords": [
+          "case-insensitive",
+          "case insensitive",
+          "uppercase",
+          "lowercase",
+          "mixed case",
+          "different case"
+        ]
+      },
+      {
+        "name": "pagination",
+        "keywords": [
+          "pagination",
+          "next page",
+          "page 2",
+          "second page",
+          "20 results",
+          "21 results",
+          "21st"
+        ]
+      },
+      {
+        "name": "no results message",
+        "keywords": [
+          "no products found",
+          "no results",
+          "nothing matches",
+          "no match"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "file_upload",
+    "requirement": "Feature: Profile Picture Upload\n\n- Users can upload one profile picture.\n- Only JPG and PNG files are allowed.\n- Maximum file size is 5 MB.\n- Invalid files show a clear error message and the existing picture stays unchanged.\n- After a successful upload the new picture appears on the profile immediately.",
+    "min_cases": 7,
+    "required_scenarios": [
+      {
+        "name": "valid jpg or png",
+        "keywords": [
+          "valid jpg",
+          "valid png",
+          "jpg file",
+          "png file",
+          ".jpg",
+          ".png",
+          "jpeg"
+        ]
+      },
+      {
+        "name": "unsupported format",
+        "keywords": [
+          "gif",
+          "pdf",
+          "bmp",
+          "unsupported",
+          "invalid file type",
+          "invalid format",
+          "not allowed",
+          ".exe",
+          ".txt"
+        ]
+      },
+      {
+        "name": "file too large",
+        "keywords": [
+          "larger than 5",
+          "over 5 mb",
+          "exceeds 5",
+          "more than 5",
+          "5.1 mb",
+          "6 mb",
+          "10 mb",
+          "too large",
+          "exceeding"
+        ]
+      },
+      {
+        "name": "size boundary",
+        "keywords": [
+          "exactly 5 mb",
+          "5 mb exactly",
+          "5.0 mb",
+          "maximum size",
+          "at the limit"
+        ]
+      },
+      {
+        "name": "existing picture unchanged on error",
+        "keywords": [
+          "unchanged",
+          "remains",
+          "stays",
+          "existing picture",
+          "previous picture",
+          "current picture"
+        ]
+      },
+      {
+        "name": "multiple files",
+        "keywords": [
+          "multiple files",
+          "more than one",
+          "two files",
+          "several files"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "money_transfer",
+    "requirement": "Feature: Money Transfer\n\n- A logged-in user can transfer money to another account by entering the recipient IBAN and an amount.\n- The amount must be greater than 0 and not exceed the available balance.\n- The daily transfer limit is 10,000 EUR per user.\n- The user must confirm the transfer with a one-time code before it is executed.\n- After a successful transfer both balances are updated and a confirmation is shown.",
+    "min_cases": 9,
+    "required_scenarios": [
+      {
+        "name": "successful transfer",
+        "keywords": [
+          "successful transfer",
+          "successfully transfer",
+          "valid iban and",
+          "valid transfer",
+          "transfer is executed",
+          "valid amount"
+        ]
+      },
+      {
+        "name": "insufficient funds",
+        "keywords": [
+          "insufficient",
+          "exceeds the available balance",
+          "exceeds available balance",
+          "more than the balance",
+          "more than the available",
+          "greater than the balance"
+        ]
+      },
+      {
+        "name": "zero or negative amount",
+        "keywords": [
+          "amount of 0",
+          "amount 0",
+          "zero",
+          "negative amount",
+          "-1",
+          "-50",
+          "-100",
+          "less than or equal to 0"
+        ]
+      },
+      {
+        "name": "invalid IBAN",
+        "keywords": [
+          "invalid iban",
+          "incorrect iban",
+          "malformed iban",
+          "wrong iban",
+          "non-existent iban"
+        ]
+      },
+      {
+        "name": "daily limit exceeded",
+        "keywords": [
+          "daily limit",
+          "10,000",
+          "10000",
+          "exceeds the daily"
+        ]
+      },
+      {
+        "name": "wrong or expired one-time code",
+        "keywords": [
+          "wrong code",
+          "incorrect code",
+          "invalid code",
+          "invalid otp",
+          "incorrect otp",
+          "wrong otp",
+          "expired code",
+          "expired otp"
+        ]
+      },
+      {
+        "name": "balances updated",
+        "keywords": [
+          "balance is updated",
+          "balances are updated",
+          "balance is reduced",
+          "balance decreases",
+          "both balances",
+          "recipient's balance",
+          "sender's balance",
+          "balances update"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "wishlist_reservation",
+    "requirement": "Feature: Wishlist and Reservations\n\n- A user can create a wishlist with a title and add items, each with a name and an optional link and price.\n- The owner can share the wishlist with a link.\n- A visitor who opens the shared link can mark an item as reserved.\n- The owner never sees which items are reserved or by whom, so the surprise is kept.\n- An item that is already reserved cannot be reserved again by another visitor.\n- The owner can delete items and the whole wishlist.",
+    "min_cases": 8,
+    "required_scenarios": [
+      {
+        "name": "create wishlist and add item",
+        "keywords": [
+          "create a wishlist",
+          "creates a wishlist",
+          "add an item",
+          "adds an item",
+          "add item",
+          "new wishlist"
+        ]
+      },
+      {
+        "name": "optional link and price",
+        "keywords": [
+          "without a link",
+          "without link",
+          "without a price",
+          "without price",
+          "no link",
+          "no price",
+          "omit the link",
+          "omit the price",
+          "leave the link",
+          "leave the price"
+        ]
+      },
+      {
+        "name": "visitor reserves item",
+        "keywords": [
+          "visitor reserves",
+          "visitor marks",
+          "mark an item as reserved",
+          "marks an item as reserved",
+          "reserve an item",
+          "reserves an item",
+          "mark as reserved",
+          "reserve the item"
+        ]
+      },
+      {
+        "name": "owner cannot see reservations",
+        "keywords": [
+          "owner cannot see",
+          "owner can not see",
+          "owner does not see",
+          "owner doesn't see",
+          "not visible to the owner",
+          "hidden from the owner",
+          "owner sees no",
+          "owner should not see"
+        ]
+      },
+      {
+        "name": "double reservation blocked",
+        "keywords": [
+          "already reserved",
+          "second visitor",
+          "another visitor",
+          "reserve again",
+          "twice",
+          "double"
+        ]
+      },
+      {
+        "name": "delete item or wishlist",
+        "keywords": [
+          "delete"
+        ]
+      }
+    ]
+  }
+]

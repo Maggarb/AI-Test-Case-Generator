@@ -128,18 +128,64 @@ Regression Risks:
 
 ```
 AI-Test-Case-Generator/
-│
-├── examples/
-│   └── sample_requirement.txt
-│
-├── src/
-│   └── generator.py
-│
-├── README.md
-└── LICENSE
+├── src/generator.py          # the generator (CLI + Groq API call)
+├── examples/sample_requirement.txt
+├── evals/
+│   ├── dataset.json          # 8 requirements + scenarios a good answer must cover
+│   ├── scorers.py            # deterministic, rule-based checks
+│   ├── run_evals.py          # runner, noise measurement, baseline comparison
+│   └── results/              # saved runs (git-ignored)
+├── tests/                    # pytest tests for the scorers, runner and generator
+└── .github/workflows/
+    ├── tests.yml             # unit tests on every push (no API key needed)
+    └── evals.yml             # real-model evals, manual or weekly
 ```
 
 ---
+
+## Evaluating the generator
+
+Generating test cases is only useful if the output is complete and trustworthy, so this repo includes an
+eval harness that measures it and catches regressions when the prompt or model changes.
+
+**How it works**
+
+1. `evals/dataset.json` holds 8 feature requirements (password reset, login lockout, cart, registration,
+   search, file upload, money transfer, wishlist reservations). Each lists the scenarios a good answer
+   must cover, for example "expired reset link" or "owner cannot see reservations".
+2. `evals/run_evals.py` sends each requirement to the generator several times (default 3), because LLM
+   output varies between runs.
+3. `evals/scorers.py` scores every output with deterministic checks:
+   - **Schema:** valid structure, allowed categories and priorities, no blank steps
+   - **Coverage:** positive, negative and edge-case categories all present; minimum number of cases
+   - **Required scenarios:** each scenario from the dataset is mentioned somewhere in the test cases
+   - **Quality:** no duplicate ids or titles, no vague expected results ("works as expected"), at least 2 steps
+4. The report shows pass rate, mean score and standard deviation per case, the most common failures,
+   and the change against a saved baseline.
+
+```
+python evals/run_evals.py --runs 3                                  # run against the real model
+python evals/run_evals.py --runs 3 --baseline evals/baseline.json   # also compare with a baseline
+python evals/run_evals.py --mock                                    # pipeline check, no API key
+python -m pytest                                                    # unit tests
+```
+
+A run exits with code 1 if any case drops by more than `--max-drop` (default 0.10) against the baseline,
+or if the overall score is under `--fail-under`. To set a baseline, copy a result file you trust to
+`evals/baseline.json` and commit it.
+
+**Design choices and limits**
+
+- **No LLM judge.** Every score comes from plain code, so results are repeatable and easy to explain.
+  A model-graded check would be a sensible addition for questions rules cannot answer, such as whether
+  a test step is actually clear, but it would need its own validation against human judgement.
+- **Keyword matching is an approximation.** A scenario counts as covered if one of its keywords appears
+  in the test cases. This can miss a correct test that uses different wording (false failure) and can
+  accept a test that mentions a keyword in passing (false pass). The scorer unit tests lock in the
+  intended behaviour, and the keyword lists are meant to be tuned as results are reviewed.
+- **Small dataset.** 8 requirements is enough to catch large changes, not small ones. Scores should be
+  read as a trend, not a precise measure.
+- **Results from the real model** are not committed here until a run has been reviewed by hand.
 
 ## AI Model
 

@@ -13,14 +13,18 @@ import argparse
 import urllib.request
 import urllib.error
 
-API_KEY = os.environ.get("GROQ_API_KEY")
-if not API_KEY:
-    raise EnvironmentError(
-        "GROQ_API_KEY not set.\n"
-        "Get a free key at: https://console.groq.com\n"
-        "On Windows PowerShell run:\n"
-        '  $env:GROQ_API_KEY="your-key-here"'
-    )
+def get_api_key() -> str:
+    """Read the Groq API key at call time (so the module can be imported without one)."""
+    key = os.environ.get("GROQ_API_KEY")
+    if not key:
+        raise EnvironmentError(
+            "GROQ_API_KEY not set.\n"
+            "Get a free key at: https://console.groq.com\n"
+            "On Windows PowerShell run:\n"
+            '  $env:GROQ_API_KEY="your-key-here"'
+        )
+    return key
+
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 MODEL = "llama-3.3-70b-versatile"  # free, fast, high quality
@@ -69,7 +73,7 @@ def generate_test_cases(requirement: str) -> dict:
         data=payload,
         headers={
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {API_KEY}",
+            "Authorization": f"Bearer {get_api_key()}",
             "User-Agent": "ai-test-case-generator/1.0",
         },
         method="POST"

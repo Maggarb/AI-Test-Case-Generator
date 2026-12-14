@@ -179,8 +179,8 @@ or if the overall score is under `--fail-under`. To set a baseline, copy a resul
 - **No LLM judge.** Every score comes from plain code, so results are repeatable and easy to explain.
   A model-graded check would be a sensible addition for questions rules cannot answer, such as whether
   a test step is actually clear, but it would need its own validation against human judgement.
-- **Keyword matching is an approximation.** A scenario counts as covered if one of its keywords appears
-  in the test cases. This can miss a correct test that uses different wording (false failure) and can
+- **Keyword matching is an approximation.** A scenario counts as covered if one test case contains one of
+  its keywords or regex patterns (or, with `all_of`, several things together). This can miss a correct test that uses different wording (false failure) and can
   accept a test that mentions a keyword in passing (false pass). The scorer unit tests lock in the
   intended behaviour, and the keyword lists are meant to be tuned as results are reviewed.
 - **Small dataset.** 8 requirements is enough to catch large changes, not small ones. Scores should be
@@ -189,12 +189,39 @@ or if the overall score is under `--fail-under`. To set a baseline, copy a resul
 
 ## AI Model
 
-The project currently uses:
+The model is set by the `GROQ_MODEL` environment variable and defaults to `openai/gpt-oss-20b`.
+Groq retires and adds models regularly, so list what your key can use and pick one:
 
-* **Provider:** Groq
-* **Model:** `llama-3.3-70b-versatile`
+```
+python src/generator.py --list-models
+$env:GROQ_MODEL="model-id"        # PowerShell;  export GROQ_MODEL=model-id on Linux/macOS
+```
 
-You can easily switch to another Groq-supported model by changing the `MODEL` constant in `generator.py`.
+Eval result files record which model produced them, so runs with different models can be compared.
 
----
+Related settings: `GROQ_MAX_TOKENS` (default 6000) and `GROQ_REASONING_EFFORT` (default `low` for
+`gpt-oss` models, `off` to omit it). Reasoning models spend part of the token budget on thinking, so a
+budget that is too small cuts the JSON off and the run is reported as crashed.
 
+**Free-tier tip:** token-per-minute limits are tight, so the runner pauses 25 seconds between calls by
+default. Use `--only search,file_upload` to re-run a few cases, and inspect results with:
+
+```
+python evals/inspect_run.py evals/results/<file>.json search --full
+```
+
+**Retries:** if the model returns invalid JSON, the generator tries again (`GROQ_ATTEMPTS`, default 3).
+During development one requirement (account registration) produced invalid JSON in 3 of 4 attempts with
+`openai/gpt-oss-20b`, so a single retry reduces the problem but does not remove it. The eval measures the
+generator as a user would experience it, with retries included, and a run only counts as crashed if every
+attempt fails. Failed runs keep the model's raw text in the results file so the cause can be inspected.
+
+**Re-scoring without the API:** result files keep the model's output, so after changing keywords you can
+re-score an earlier run for free and compare:
+
+```
+python evals/rescore.py evals/results/<file>.json
+```
+
+Only change a scenario's keywords when the model's output genuinely covered the scenario. A real miss (for
+example no test for uploading several files at once) is a finding about the model, not a scorer bug.

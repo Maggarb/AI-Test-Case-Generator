@@ -6,6 +6,7 @@ simple approximation (see the README for its limits).
 """
 
 import re
+import statistics
 from dataclasses import dataclass, asdict
 
 ALLOWED_CATEGORIES = {"positive", "negative", "edge_case"}
@@ -160,11 +161,33 @@ def score_output(output, spec: dict) -> dict:
     }
 
 
-def error_result(message: str, full_error: str = None) -> dict:
-    """Result for a run where the generator crashed or returned invalid JSON."""
+def error_result(message: str, full_error: str = None, infra: bool = False) -> dict:
+    """Result for a run that produced nothing to score.
+
+    infra=True marks API or network problems (rate limit, bad key, unknown model). They say nothing
+    about model quality, so they are excluded from the scores. Invalid JSON is NOT infra: it is a
+    model failure and counts as a score of 0.
+    """
     return {
         "score": 0.0,
         "passed": False,
         "checks": [Check("generated_valid_output", False, message).to_dict()],
         "error_full": full_error or message,
+        "infra_error": infra,
+    }
+
+
+def summarize_runs(runs: list) -> dict:
+    """Pass rate, mean score and spread over the runs that could be scored."""
+    scored = [r for r in runs if not r.get("infra_error")]
+    skipped = len(runs) - len(scored)
+    if not scored:
+        return {"pass_rate": 0.0, "mean_score": 0.0, "stdev": 0.0, "scored_runs": 0, "skipped_runs": skipped}
+    scores = [r["score"] for r in scored]
+    return {
+        "pass_rate": sum(r["passed"] for r in scored) / len(scored),
+        "mean_score": statistics.mean(scores),
+        "stdev": statistics.pstdev(scores) if len(scores) > 1 else 0.0,
+        "scored_runs": len(scored),
+        "skipped_runs": skipped,
     }

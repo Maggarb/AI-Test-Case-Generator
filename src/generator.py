@@ -7,6 +7,8 @@ https://console.groq.com
 """
 
 import os
+import sys
+import time
 import json
 import csv
 import argparse
@@ -122,21 +124,26 @@ def _generate_once(requirement: str) -> dict:
         raise ValueError(f"Model did not return valid JSON.\nError: {e}\nRaw:\n{raw_text}")
 
 
-def generate_test_cases(requirement: str, attempts: int = None) -> dict:
+def generate_test_cases(requirement: str, attempts: int = None, pause: float = None) -> dict:
     """Generate test cases, retrying when the model returns invalid JSON.
 
     LLMs sometimes produce malformed JSON, and a second attempt often (not always) fixes it.
     API errors (bad key, rate limit, unknown model) are not retried here.
-    The number of attempts comes from GROQ_ATTEMPTS (default 3).
+    The number of attempts comes from GROQ_ATTEMPTS (default 3). A short pause between attempts
+    (GROQ_RETRY_PAUSE seconds, default 10) keeps retries from tripping per-minute token limits.
     """
     if attempts is None:
         attempts = int(os.environ.get("GROQ_ATTEMPTS", "3"))
+    if pause is None:
+        pause = float(os.environ.get("GROQ_RETRY_PAUSE", "10"))
     last_error = None
-    for _ in range(max(1, attempts)):
+    for attempt in range(max(1, attempts)):
         try:
             return _generate_once(requirement)
         except ValueError as e:  # invalid JSON from the model
             last_error = e
+            if attempt < attempts - 1 and pause:
+                time.sleep(pause)
     raise last_error
 
 
@@ -184,6 +191,10 @@ def export_to_csv(data: dict, filepath: str) -> None:
 
 
 def main():
+    try:  # model text may contain characters Windows' default console encoding cannot print
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
     parser = argparse.ArgumentParser(
         description="Generate manual test cases from a feature requirement using Groq AI (free)."
     )

@@ -225,3 +225,11 @@ python evals/rescore.py evals/results/<file>.json
 
 Only change a scenario's keywords when the model's output genuinely covered the scenario. A real miss (for
 example no test for uploading several files at once) is a finding about the model, not a scorer bug.
+
+**API errors are not model failures.** A rate limit, bad key or unknown model says nothing about quality, so
+those runs are marked as skipped and left out of the scores (the report shows `scored 2/3`). Invalid JSON from
+the model is different: it counts as a score of 0. On a rate limit the runner waits for the time the API asks
+for (up to 2 minutes; a longer wait means a daily limit, so it stops instead of waiting).
+
+**Progress:** the runner prints one line per run and keeps `<results>.partial.json` while it works, so an
+interrupted run is not lost completely.

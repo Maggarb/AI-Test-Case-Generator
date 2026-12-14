@@ -85,17 +85,25 @@ def check_category_coverage(output) -> Check:
     return Check("category_coverage", not missing, f"missing categories: {missing}" if missing else "")
 
 
+VAGUE_SINGLE_WORDS = {"works", "ok", "okay", "success", "successful", "pass", "passes", "fine", "done"}
+
+
 def check_quality(output) -> Check:
-    """Catch lazy output: vague expected results, one-step tests, duplicate titles."""
+    """Catch lazy output: vague expected results, one-step tests, duplicate titles.
+
+    A short but specific result such as "Login succeeds" is fine. What is flagged is a result
+    that says almost nothing ("works", "ok") or a stock phrase like "works as expected".
+    """
     problems = []
     titles = [tc["title"].strip().lower() for tc in output["test_cases"]]
     for t in sorted({t for t in titles if titles.count(t) > 1}):
         problems.append(f"duplicate title '{t}'")
     for tc in output["test_cases"]:
-        result = tc["expected_result"].strip().lower()
-        if len(result.split()) < 4:
-            problems.append(f"{tc['id']}: expected result too short")
-        elif any(p in result for p in VAGUE_PHRASES) and len(result.split()) < 8:
+        result = tc["expected_result"].strip().lower().rstrip(".!")
+        words = result.split()
+        if len(words) < 2 or result in VAGUE_SINGLE_WORDS:
+            problems.append(f"{tc['id']}: expected result says too little ('{tc['expected_result']}')")
+        elif any(p in result for p in VAGUE_PHRASES) and len(words) < 8:
             problems.append(f"{tc['id']}: expected result is vague")
         if len(tc["steps"]) < 2:
             problems.append(f"{tc['id']}: fewer than 2 steps")

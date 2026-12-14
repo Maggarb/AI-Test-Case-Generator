@@ -25,6 +25,14 @@ def _use_utf8_output() -> None:
         pass
 
 
+def _is_old_api_error(run: dict) -> bool:
+    """Runs saved before API errors were tracked: spot them from the stored error text."""
+    if run.get("infra_error") is not None or run["checks"][0]["name"] != "generated_valid_output":
+        return False
+    text = run.get("error_full") or run["checks"][0].get("detail", "")
+    return text.startswith("API error") or text.startswith("RuntimeError: API error")
+
+
 def rescore(results: dict, dataset: list) -> dict:
     """Return a copy of `results` with every run that kept its output scored again."""
     specs = {c["id"]: c for c in dataset}
@@ -33,7 +41,9 @@ def rescore(results: dict, dataset: list) -> dict:
         if case_id not in specs:
             continue
         for i, run in enumerate(case["runs"]):
-            if run.get("output"):
+            if _is_old_api_error(run):
+                run["infra_error"] = True  # a rate limit or bad key, not a model failure
+            elif run.get("output"):
                 fresh = score_output(run["output"], specs[case_id])
                 fresh["output"] = run["output"]
                 case["runs"][i] = fresh

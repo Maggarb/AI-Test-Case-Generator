@@ -313,3 +313,17 @@ def test_inspect_run_survives_a_legacy_console_encoding(tmp_path):
                           capture_output=True, env=env)
     assert proc.returncode == 0, proc.stderr.decode(errors="replace")
     assert b"TC-001" in proc.stdout
+
+
+def test_rescore_recognises_api_errors_saved_by_older_versions(good_output, password_spec):
+    import rescore
+    results = evaluate([password_spec], lambda _r: good_output, runs=2)
+    crashed = results["cases"]["password_reset"]["runs"][1]
+    crashed.clear()
+    crashed.update({"score": 0.0, "passed": False,   # shape saved before infra_error existed
+                    "checks": [{"name": "generated_valid_output", "passed": False,
+                                "detail": "RuntimeError: API error 429: Rate limit reached"}]})
+    new = rescore.rescore(results, [password_spec])
+    case = new["cases"]["password_reset"]
+    assert case["scored_runs"] == 1 and case["skipped_runs"] == 1
+    assert case["mean_score"] == 1.0

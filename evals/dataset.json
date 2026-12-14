@@ -114,7 +114,7 @@
         "all_of": [
           "lock",
           "(correct|valid)\\s+(password|credentials)",
-          "\\b(regardless|still|even|despite)\\b"
+          "\\b(locked|denied|blocked|rejected)\\b"
         ]
       },
       {
@@ -277,7 +277,8 @@
           "without a number",
           "too short",
           "fewer than 8",
-          "less than 8"
+          "less than 8",
+          "weak password"
         ]
       },
       {

@@ -182,6 +182,10 @@ def test_locked_account_with_correct_password_scenario(dataset):
         return {"feature": "x", "regression_risks": [],
                 "test_cases": [make_case(1, "negative", title, steps, expected)]}
 
+    entered_correct = out("Account lock after repeated failures",
+                          ["Enter wrong password 5 times", "Enter correct password", "Click 'Login'"],
+                          "Message 'Account temporarily locked' is displayed; login is denied")
+    assert check_scenario(entered_correct, scenario).passed   # real model wording, run 0
     covered = out("Attempt login during lockout period",
                   ["Enter email", "Enter password 'Password123!'", "Click 'Login'"],
                   "Message 'Account temporarily locked' is displayed regardless of correct password")
@@ -190,3 +194,23 @@ def test_locked_account_with_correct_password_scenario(dataset):
                       "Login succeeds and failed attempt counter resets")
     assert check_scenario(covered, scenario).passed
     assert not check_scenario(not_covered, scenario).passed
+
+
+def test_short_but_specific_expected_result_is_not_flagged(good_output):
+    good_output["test_cases"][0]["expected_result"] = "Login succeeds"
+    assert check_quality(good_output).passed
+
+
+def test_one_word_vague_expected_result_is_flagged(good_output):
+    for vague in ("Works", "OK.", "Success"):
+        good_output["test_cases"][0]["expected_result"] = vague
+        assert not check_quality(good_output).passed, vague
+
+
+def test_weak_password_title_counts_for_registration(dataset):
+    from conftest import make_case
+    spec = next(c for c in dataset if c["id"] == "registration")
+    scenario = next(s for s in spec["required_scenarios"] if s["name"] == "weak password")
+    out = {"feature": "x", "regression_risks": [], "test_cases": [
+        make_case(1, "negative", "Registration fails with weak password", ["a", "b"], "An error message is shown")]}
+    assert check_scenario(out, scenario).passed

@@ -233,3 +233,15 @@ for (up to 2 minutes; a longer wait means a daily limit, so it stops instead of 
 
 **Progress:** the runner prints one line per run and keeps `<results>.partial.json` while it works, so an
 interrupted run is not lost completely.
+
+**Scoring decisions made while reviewing real model output**
+
+- *Short expected results are fine, vague ones are not.* "Login succeeds" passes the quality check; "works" or
+  "works as expected" does not.
+- *A locked account with the correct password* counts as covered when one test case locks the account, enters
+  the correct password, and expects a locked or denied outcome. Logging in after the lockout expires does not.
+- *One test for two rules does not count as two.* A single test that enters a password breaking both the
+  length rule and the number rule hides which rule failed, so the "too short" and "without number" scenarios
+  stay unmet. This is a judgement call: a stricter reading of "test one rule at a time".
+- *A missing test is a finding, not a scorer bug.* For example, the model often omits "log in before the email
+  is verified" and "upload several files at once".

@@ -108,3 +108,85 @@ def test_too_few_cases_fails_min_cases(good_output, password_spec):
 def test_error_result_is_a_failed_run():
     r = error_result("boom")
     assert r["score"] == 0.0 and r["passed"] is False
+
+
+def _output_with(*expected_results):
+    from conftest import make_case
+    cases = [make_case(i + 1, "positive", f"Case {i}", ["step one", "step two"], text)
+             for i, text in enumerate(expected_results)]
+    return {"feature": "x", "test_cases": cases, "regression_risks": []}
+
+
+def test_pattern_matches_words_between_keywords():
+    scenario = {"name": "bad code", "keywords": [],
+                "patterns": [r"(wrong|incorrect|invalid|expired)\s+(one-time\s+|confirmation\s+)?(code|otp)"]}
+    for text in ("Enter wrong one-time code", "Error: Invalid confirmation code", "The code is wrong"):
+        out = _output_with(text)
+        expected = text != "The code is wrong"
+        assert check_scenario(out, scenario).passed is expected, text
+
+
+def test_pattern_does_not_match_correct_code():
+    scenario = {"name": "bad code", "keywords": [],
+                "patterns": [r"(wrong|incorrect|invalid|expired)\s+(one-time\s+)?(code|otp)"]}
+    assert not check_scenario(_output_with("Enter correct one-time code"), scenario).passed
+
+
+def test_scenario_must_match_inside_one_test_case():
+    """Words spread across different test cases must not count as coverage."""
+    from conftest import make_case
+    spec = {"name": "lockout with correct password", "keywords": [], "all_of": [r"lock", r"correct password"]}
+    split = {"feature": "x", "regression_risks": [], "test_cases": [
+        make_case(1, "negative", "Account lock after failures", ["a", "b"], "The account gets locked"),
+        make_case(2, "positive", "Login", ["Enter correct password", "Submit"], "User is logged in successfully"),
+    ]}
+    together = {"feature": "x", "regression_risks": [], "test_cases": [
+        make_case(1, "negative", "Locked account login", ["Enter correct password", "Submit"], "The account is still locked"),
+    ]}
+    assert not check_scenario(split, spec).passed
+    assert check_scenario(together, spec).passed
+
+
+def test_regression_risks_do_not_count_as_a_test():
+    from conftest import make_case
+    spec = {"name": "x", "keywords": ["captcha"]}
+    out = {"feature": "x", "regression_risks": ["captcha might break"],
+           "test_cases": [make_case(1, "positive", "Login", ["a", "b"], "User is logged in fine")]}
+    assert not check_scenario(out, spec).passed
+
+
+def test_model_wording_from_real_run_matches_patterns(dataset):
+    """Wording the model actually produced in a real run (see README) must count as covered."""
+    from conftest import make_case
+
+    def covered(case_id, scenario_name, title, step="Do the thing", expected="The system responds as specified"):
+        spec = next(c for c in dataset if c["id"] == case_id)
+        scenario = next(s for s in spec["required_scenarios"] if s["name"] == scenario_name)
+        out = {"feature": "x", "regression_risks": [],
+               "test_cases": [make_case(1, "edge_case", title, [step, "Submit"], expected)]}
+        return check_scenario(out, scenario).passed
+
+    assert covered("file_upload", "size boundary", "Upload file exactly at 5 MB limit")
+    assert covered("wishlist_reservation", "optional link and price", "Add item with empty optional fields")
+    assert covered("shopping_cart", "quantity above maximum", "Add product with quantity exceeding maximum")
+    assert not covered("file_upload", "multiple files", "Upload when no file selected")
+
+
+def test_locked_account_with_correct_password_scenario(dataset):
+    """Real model wording (TC-011) counts; logging in after the lockout expires does not."""
+    from conftest import make_case
+    spec = next(c for c in dataset if c["id"] == "login_lockout")
+    scenario = next(s for s in spec["required_scenarios"] if s["name"] == "correct password while locked")
+
+    def out(title, steps, expected):
+        return {"feature": "x", "regression_risks": [],
+                "test_cases": [make_case(1, "negative", title, steps, expected)]}
+
+    covered = out("Attempt login during lockout period",
+                  ["Enter email", "Enter password 'Password123!'", "Click 'Login'"],
+                  "Message 'Account temporarily locked' is displayed regardless of correct password")
+    not_covered = out("Login after lockout period expires",
+                      ["Wait 15 minutes", "Enter the correct password", "Click 'Login'"],
+                      "Login succeeds and failed attempt counter resets")
+    assert check_scenario(covered, scenario).passed
+    assert not check_scenario(not_covered, scenario).passed

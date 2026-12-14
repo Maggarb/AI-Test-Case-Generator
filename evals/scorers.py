@@ -5,6 +5,7 @@ score. No LLM is used as a judge here. Keyword matching is a deliberate,
 simple approximation (see the README for its limits).
 """
 
+import re
 from dataclasses import dataclass, asdict
 
 ALLOWED_CATEGORIES = {"positive", "negative", "edge_case"}
@@ -100,23 +101,39 @@ def check_quality(output) -> Check:
     return Check("quality", not problems, "; ".join(problems[:5]))
 
 
-def _searchable_text(output) -> str:
-    parts = []
-    for tc in output["test_cases"]:
-        parts.append(tc["title"])
-        parts.append(tc["preconditions"])
-        parts.extend(tc["steps"])
-        parts.append(tc["expected_result"])
-    parts.extend(output.get("regression_risks", []))
-    return " ".join(parts).lower()
+def _case_text(tc: dict) -> str:
+    return " ".join([tc["title"], tc["preconditions"], *tc["steps"], tc["expected_result"]]).lower()
+
+
+def _scenario_hit(text: str, scenario: dict):
+    """Return what matched in this one test case's text, or None."""
+    for keyword in scenario.get("keywords", []):
+        if keyword in text:
+            return keyword
+    for pattern in scenario.get("patterns", []):
+        match = re.search(pattern, text)
+        if match:
+            return match.group(0)
+    all_of = scenario.get("all_of")
+    if all_of and all(re.search(p, text) for p in all_of):
+        return " + ".join(all_of)
+    return None
 
 
 def check_scenario(output, scenario: dict) -> Check:
-    """Does any test case mention the scenario a good answer must cover?"""
-    text = _searchable_text(output)
-    hit = next((k for k in scenario["keywords"] if k in text), None)
+    """Does one test case cover the scenario a good answer must include?
+
+    A scenario can list plain `keywords` (substring), regex `patterns` (tolerate extra words), and
+    `all_of` (every regex must match within the SAME test case). Matching is per test case, so words
+    scattered across different tests do not count as coverage.
+    """
+    hit = None
+    for tc in output["test_cases"]:
+        hit = _scenario_hit(_case_text(tc), scenario)
+        if hit:
+            break
     name = f"scenario: {scenario['name']}"
-    return Check(name, hit is not None, f"matched '{hit}'" if hit else "no keyword found")
+    return Check(name, hit is not None, f"matched '{hit}'" if hit else "no matching test case")
 
 
 def score_output(output, spec: dict) -> dict:
@@ -143,10 +160,11 @@ def score_output(output, spec: dict) -> dict:
     }
 
 
-def error_result(message: str) -> dict:
+def error_result(message: str, full_error: str = None) -> dict:
     """Result for a run where the generator crashed or returned invalid JSON."""
     return {
         "score": 0.0,
         "passed": False,
         "checks": [Check("generated_valid_output", False, message).to_dict()],
+        "error_full": full_error or message,
     }

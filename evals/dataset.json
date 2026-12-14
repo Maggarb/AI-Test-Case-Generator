@@ -110,6 +110,11 @@
           "even with correct",
           "even if the correct",
           "even when the correct"
+        ],
+        "all_of": [
+          "lock",
+          "(correct|valid)\\s+(password|credentials)",
+          "\\b(regardless|still|even|despite)\\b"
         ]
       },
       {
@@ -169,6 +174,10 @@
           "exceeding 10",
           "greater than 10",
           "over 10"
+        ],
+        "patterns": [
+          "quantity\\s+(exceeding|exceeds|above|over|greater than|more than)\\s+(the\\s+)?(max|maximum|10|limit)",
+          "exceed\\w*\\s+(the\\s+)?max"
         ]
       },
       {
@@ -429,6 +438,10 @@
           "5.0 mb",
           "maximum size",
           "at the limit"
+        ],
+        "patterns": [
+          "exactly\\s+(at\\s+)?(the\\s+)?5\\s*mb",
+          "\\b1\\s*byte\\b"
         ]
       },
       {
@@ -523,6 +536,9 @@
           "wrong otp",
           "expired code",
           "expired otp"
+        ],
+        "patterns": [
+          "(wrong|incorrect|invalid|expired)\\s+(one-time\\s+|confirmation\\s+|verification\\s+|sms\\s+)?(code|otp|password)"
         ]
       },
       {
@@ -536,6 +552,9 @@
           "recipient's balance",
           "sender's balance",
           "balances update"
+        ],
+        "patterns": [
+          "(sender|recipient|receiver|both)('s)?\\s+(account\\s+)?balances?"
         ]
       }
     ]
@@ -569,6 +588,11 @@
           "omit the price",
           "leave the link",
           "leave the price"
+        ],
+        "patterns": [
+          "optional\\s+(fields?|link|price)",
+          "(link|price)\\s+(is\\s+)?(left\\s+)?(empty|blank|omitted)",
+          "(empty|blank|missing)\\s+(link|price)"
         ]
       },
       {

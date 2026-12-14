@@ -110,3 +110,101 @@ def test_cli_baseline_regression_exits_nonzero(tmp_path):
     code = main(["--mock", "--runs", "1", "--out", str(tmp_path / "now.json"),
                  "--baseline", str(baseline), "--max-drop", "0.1"])
     assert code == 1
+
+
+def test_report_warns_when_runs_crashed(password_spec, capsys):
+    def broken(_req):
+        raise RuntimeError("API error 404: model_not_found")
+
+    results = evaluate([password_spec], broken, runs=2)
+    assert results["summary"]["crashed_runs"] == 2
+    assert "model_not_found" in results["summary"]["first_error"]
+    run_evals.print_report(results)
+    out = capsys.readouterr().out
+    assert "2 of 2 runs crashed" in out
+    assert "model_not_found" in out
+
+
+def test_no_crash_warning_for_normal_runs(good_output, password_spec, capsys):
+    results = evaluate([password_spec], lambda _req: good_output, runs=2)
+    assert results["summary"]["crashed_runs"] == 0
+    run_evals.print_report(results)
+    assert "crashed" not in capsys.readouterr().out
+
+
+def test_outputs_are_saved_for_inspection(good_output, password_spec):
+    results = evaluate([password_spec], lambda _req: good_output, runs=1)
+    assert results["cases"]["password_reset"]["runs"][0]["output"] == good_output
+
+
+def test_only_runs_selected_cases(tmp_path):
+    out = tmp_path / "r.json"
+    main(["--mock", "--runs", "1", "--only", "search,file_upload", "--out", str(out)])
+    assert set(json.loads(out.read_text())["cases"]) == {"search", "file_upload"}
+
+
+def test_only_rejects_unknown_case(tmp_path):
+    with pytest.raises(SystemExit):
+        main(["--mock", "--only", "nope", "--out", str(tmp_path / "r.json")])
+
+
+def test_inspect_run_prints_failed_checks(tmp_path, capsys):
+    import inspect_run
+    out = tmp_path / "r.json"
+    main(["--mock", "--runs", "1", "--only", "search", "--out", str(out)])
+    inspect_run.main([str(out), "search", "--full"])
+    text = capsys.readouterr().out
+    assert "Failed checks" in text and "scenario:" in text and "Happy path" in text
+
+
+def test_dataset_patterns_are_valid_regex(dataset):
+    import re
+    for case in dataset:
+        for s in case["required_scenarios"]:
+            for pattern in s.get("patterns", []):
+                re.compile(pattern)
+
+
+def test_debug_crash_extracts_context_around_error():
+    import debug_crash
+    raw = "x" * 300 + 'BAD "quote" HERE' + "y" * 300
+    msg = f"Model did not return valid JSON.\nError: Expecting ',' delimiter: line 1 column 301 (char 300)\nRaw:\n{raw}"
+    pos, text = debug_crash.error_context(msg)
+    assert pos == 300 and 'BAD "quote" HERE' in text
+
+
+def test_debug_crash_returns_none_for_other_errors():
+    import debug_crash
+    assert debug_crash.error_context("something else") is None
+
+
+def test_crashed_run_keeps_full_error_and_inspect_shows_context(password_spec, tmp_path, capsys):
+    import inspect_run
+
+    raw = "a" * 400 + 'BROKEN "quote"' + "b" * 400
+    full = f"Model did not return valid JSON.\nError: Expecting ',' delimiter (char 400)\nRaw:\n{raw}"
+
+    def broken(_req):
+        raise ValueError(full)
+
+    results = evaluate([password_spec], broken, runs=1)
+    run = results["cases"]["password_reset"]["runs"][0]
+    assert run["error_full"] == full
+    assert len(run["checks"][0]["detail"]) < len(full)
+
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps(results))
+    inspect_run.main([str(path), "password_reset"])
+    assert 'BROKEN "quote"' in capsys.readouterr().out
+
+
+def test_rescore_reflects_changed_keywords(good_output, password_spec):
+    import copy
+    import rescore
+    results = evaluate([password_spec], lambda _req: good_output, runs=2)
+    stricter = copy.deepcopy(password_spec)
+    stricter["required_scenarios"].append({"name": "captcha", "keywords": ["captcha"]})
+    new = rescore.rescore(results, [stricter])
+    assert results["cases"]["password_reset"]["mean_score"] == 1.0
+    assert new["cases"]["password_reset"]["mean_score"] < 1.0
+    assert new["summary"]["mean_score"] == new["cases"]["password_reset"]["mean_score"]

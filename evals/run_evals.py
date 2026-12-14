@@ -45,7 +45,19 @@ def call_with_retry(generate_fn, requirement, retries=3, backoff=5.0, sleep=time
             raise
 
 
-def evaluate(dataset, generate_fn, runs=3, pause=0.0, sleep=time.sleep) -> dict:
+def crash_details(cases: dict) -> tuple:
+    """Count runs that crashed before they could be scored, and return the first error text."""
+    crashed, first_error = 0, None
+    for case in cases.values():
+        for run in case["runs"]:
+            check = run["checks"][0]
+            if check["name"] == "generated_valid_output":
+                crashed += 1
+                first_error = first_error or check["detail"]
+    return crashed, first_error
+
+
+def evaluate(dataset, generate_fn, runs=3, pause=0.0, sleep=time.sleep, model=None) -> dict:
     """Run the full eval and return a results dict (JSON-serialisable)."""
     cases = {}
     for spec in dataset:
@@ -54,8 +66,9 @@ def evaluate(dataset, generate_fn, runs=3, pause=0.0, sleep=time.sleep) -> dict:
             try:
                 output = call_with_retry(generate_fn, spec["requirement"], sleep=sleep)
                 result = score_output(output, spec)
+                result["output"] = output  # kept so failures can be inspected by hand
             except Exception as e:  # a crash is a failed run, not a crashed eval
-                result = error_result(f"{type(e).__name__}: {str(e)[:200]}")
+                result = error_result(f"{type(e).__name__}: {str(e)[:200]}", full_error=str(e))
             run_results.append(result)
             if pause:
                 sleep(pause)
@@ -69,8 +82,10 @@ def evaluate(dataset, generate_fn, runs=3, pause=0.0, sleep=time.sleep) -> dict:
         }
 
     all_scores = [c["mean_score"] for c in cases.values()]
+    crashed, first_error = crash_details(cases)
     return {
         "meta": {
+            "model": model,
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "runs_per_case": runs,
             "cases": len(dataset),
@@ -78,6 +93,8 @@ def evaluate(dataset, generate_fn, runs=3, pause=0.0, sleep=time.sleep) -> dict:
         "summary": {
             "mean_score": statistics.mean(all_scores),
             "pass_rate": statistics.mean(c["pass_rate"] for c in cases.values()),
+            "crashed_runs": crashed,
+            "first_error": first_error,
         },
         "cases": cases,
     }
@@ -110,7 +127,15 @@ def failed_checks(case: dict) -> dict:
 
 def print_report(results: dict, comparison: dict = None) -> None:
     runs = results["meta"]["runs_per_case"]
-    print(f"\nEval results  ({results['meta']['cases']} cases x {runs} runs)\n" + "=" * 64)
+    model = results["meta"].get("model")
+    print(f"\nEval results  ({results['meta']['cases']} cases x {runs} runs)" + (f"  model: {model}" if model else ""))
+    print("=" * 64)
+    crashed = results["summary"].get("crashed_runs", 0)
+    if crashed:
+        total = results["meta"]["cases"] * runs
+        print(f"WARNING: {crashed} of {total} runs crashed before scoring, so those scores reflect")
+        print("an error, not model quality. First error:")
+        print(f"  {results['summary']['first_error']}\n")
     print(f"{'case':<24}{'pass rate':>10}{'mean score':>12}{'stdev':>8}")
     for case_id, c in results["cases"].items():
         print(f"{case_id:<24}{c['pass_rate']:>10.0%}{c['mean_score']:>12.2f}{c['stdev']:>8.2f}")
@@ -168,7 +193,8 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Evaluate the AI Test Case Generator.")
     p.add_argument("--dataset", default=str(DEFAULT_DATASET))
     p.add_argument("--runs", type=int, default=3, help="runs per case (to measure noise)")
-    p.add_argument("--pause", type=float, default=2.0, help="seconds between API calls (rate limits)")
+    p.add_argument("--pause", type=float, default=25.0, help="seconds between API calls (free-tier token limits)")
+    p.add_argument("--only", help="comma-separated case ids to run, e.g. search,file_upload")
     p.add_argument("--out", help="save results JSON here (default: evals/results/<timestamp>.json)")
     p.add_argument("--baseline", help="results JSON to compare against")
     p.add_argument("--max-drop", type=float, default=0.10, help="allowed drop in a case's mean score")
@@ -177,12 +203,20 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
 
     if args.mock:
-        generate_fn, pause = mock_generate, 0.0
+        generate_fn, pause, model = mock_generate, 0.0, "mock"
     else:
-        from generator import generate_test_cases
-        generate_fn, pause = generate_test_cases, args.pause
+        from generator import MODEL, generate_test_cases
+        generate_fn, pause, model = generate_test_cases, args.pause, MODEL
 
-    results = evaluate(load_dataset(args.dataset), generate_fn, runs=args.runs, pause=pause)
+    dataset = load_dataset(args.dataset)
+    if args.only:
+        wanted = {c.strip() for c in args.only.split(",")}
+        unknown = wanted - {c["id"] for c in dataset}
+        if unknown:
+            p.error(f"unknown case id(s): {', '.join(sorted(unknown))}")
+        dataset = [c for c in dataset if c["id"] in wanted]
+
+    results = evaluate(dataset, generate_fn, runs=args.runs, pause=pause, model=model)
 
     comparison = None
     if args.baseline:

@@ -27,7 +27,10 @@ def get_api_key() -> str:
 
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
-MODEL = "llama-3.3-70b-versatile"  # free, fast, high quality
+# Groq changes its model lineup from time to time. Override without editing code:
+#   $env:GROQ_MODEL="model-id"      (list the ids available to your key with --list-models)
+MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+MAX_TOKENS = int(os.environ.get("GROQ_MAX_TOKENS", "6000"))
 
 SYSTEM_PROMPT = """You are a senior QA engineer writing manual test cases for a software feature.
 
@@ -56,17 +59,34 @@ Respond ONLY with valid JSON matching this exact structure, no markdown, no code
 }"""
 
 
-def generate_test_cases(requirement: str) -> dict:
-    """Call Groq API via HTTP and return structured test case data."""
-    payload = json.dumps({
+def list_models() -> list:
+    """Return the model ids available to this API key."""
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/models",
+        headers={"Authorization": f"Bearer {get_api_key()}", "User-Agent": "ai-test-case-generator/1.0"},
+    )
+    with urllib.request.urlopen(req) as response:
+        data = json.loads(response.read().decode("utf-8"))
+    return sorted(m["id"] for m in data["data"])
+
+
+def _generate_once(requirement: str) -> dict:
+    """Call Groq API via HTTP once and return structured test case data."""
+    body = {
         "model": MODEL,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": f"Feature requirement:\n\n{requirement}"}
         ],
         "temperature": 0.3,
-        "max_tokens": 4096,
-    }).encode("utf-8")
+        "max_tokens": MAX_TOKENS,
+    }
+    # Reasoning models (e.g. openai/gpt-oss-*) spend part of max_tokens on thinking before they
+    # answer, which can cut the JSON off. A low effort leaves room for the answer.
+    effort = os.environ.get("GROQ_REASONING_EFFORT", "low" if "gpt-oss" in MODEL else "")
+    if effort and effort.lower() != "off":
+        body["reasoning_effort"] = effort.lower()
+    payload = json.dumps(body).encode("utf-8")
 
     req = urllib.request.Request(
         API_URL,
@@ -100,6 +120,24 @@ def generate_test_cases(requirement: str) -> dict:
         return json.loads(raw_text)
     except json.JSONDecodeError as e:
         raise ValueError(f"Model did not return valid JSON.\nError: {e}\nRaw:\n{raw_text}")
+
+
+def generate_test_cases(requirement: str, attempts: int = None) -> dict:
+    """Generate test cases, retrying when the model returns invalid JSON.
+
+    LLMs sometimes produce malformed JSON, and a second attempt often (not always) fixes it.
+    API errors (bad key, rate limit, unknown model) are not retried here.
+    The number of attempts comes from GROQ_ATTEMPTS (default 3).
+    """
+    if attempts is None:
+        attempts = int(os.environ.get("GROQ_ATTEMPTS", "3"))
+    last_error = None
+    for _ in range(max(1, attempts)):
+        try:
+            return _generate_once(requirement)
+        except ValueError as e:  # invalid JSON from the model
+            last_error = e
+    raise last_error
 
 
 def print_test_cases(data: dict) -> None:
@@ -152,7 +190,13 @@ def main():
     parser.add_argument("requirement", nargs="?", help="Feature requirement text.")
     parser.add_argument("--file", "-f", help="Path to a text file containing the requirement.")
     parser.add_argument("--csv", "-o", help="Export results to this CSV file path.")
+    parser.add_argument("--list-models", action="store_true", help="Print model ids available to your key and exit.")
     args = parser.parse_args()
+
+    if args.list_models:
+        for model_id in list_models():
+            print(model_id)
+        return
 
     if args.file:
         with open(args.file, "r", encoding="utf-8") as f:

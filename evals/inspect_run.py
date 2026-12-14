@@ -12,16 +12,38 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
+def _use_utf8_output() -> None:
+    """Model text can contain characters (e.g. non-breaking hyphens) that Windows' default console
+    encoding cannot print. Switch stdout to UTF-8 so printing never crashes the script."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+
 def main(argv=None) -> None:
+    _use_utf8_output()
     p = argparse.ArgumentParser(description="Inspect one case from an eval results file.")
     p.add_argument("results_file")
     p.add_argument("case_id")
     p.add_argument("--run", type=int, default=0, help="which run (0 = first)")
     p.add_argument("--full", action="store_true", help="print steps and expected results too")
+    p.add_argument("--failures", action="store_true", help="only list failed checks, for every run of the case")
     args = p.parse_args(argv)
 
     with open(args.results_file, encoding="utf-8") as f:
         data = json.load(f)
+    if args.failures:
+        for i, r in enumerate(data["cases"][args.case_id]["runs"]):
+            kind = " (skipped: API error)" if r.get("infra_error") else ""
+            print(f"\n{args.case_id} run {i}: score {r['score']:.2f}{kind}")
+            failed = [c for c in r["checks"] if not c["passed"]]
+            for c in failed:
+                print(f"  - {c['name']}: {c['detail']}")
+            if not failed:
+                print("  all checks passed")
+        return
+
     run = data["cases"][args.case_id]["runs"][args.run]
 
     print(f"\nCase: {args.case_id}   run: {args.run}   score: {run['score']:.2f}")

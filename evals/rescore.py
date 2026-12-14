@@ -6,14 +6,23 @@
 
 import argparse
 import json
-import statistics
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evals"))
 
-from scorers import score_output  # noqa: E402
+from run_evals import summarize_cases  # noqa: E402
+from scorers import score_output, summarize_runs  # noqa: E402
+
+
+def _use_utf8_output() -> None:
+    """Model text can contain characters (e.g. non-breaking hyphens) that Windows' default console
+    encoding cannot print. Switch stdout to UTF-8 so printing never crashes the script."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 
 def rescore(results: dict, dataset: list) -> dict:
@@ -28,16 +37,13 @@ def rescore(results: dict, dataset: list) -> dict:
                 fresh = score_output(run["output"], specs[case_id])
                 fresh["output"] = run["output"]
                 case["runs"][i] = fresh
-        scores = [r["score"] for r in case["runs"]]
-        case["mean_score"] = statistics.mean(scores)
-        case["pass_rate"] = sum(r["passed"] for r in case["runs"]) / len(scores)
-        case["stdev"] = statistics.pstdev(scores) if len(scores) > 1 else 0.0
-    new["summary"]["mean_score"] = statistics.mean(c["mean_score"] for c in new["cases"].values())
-    new["summary"]["pass_rate"] = statistics.mean(c["pass_rate"] for c in new["cases"].values())
+        case.update(summarize_runs(case["runs"]))
+    new["summary"].update(summarize_cases(new["cases"]))
     return new
 
 
 def main(argv=None) -> None:
+    _use_utf8_output()
     p = argparse.ArgumentParser(description="Re-score saved eval results offline.")
     p.add_argument("results_file")
     p.add_argument("--dataset", default=str(ROOT / "evals" / "dataset.json"))

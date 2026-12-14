@@ -63,7 +63,7 @@ def test_retries_when_model_returns_invalid_json(monkeypatch):
         return {"feature": "ok"}
 
     monkeypatch.setattr(generator, "_generate_once", flaky)
-    assert generator.generate_test_cases("req", attempts=2) == {"feature": "ok"}
+    assert generator.generate_test_cases("req", attempts=2, pause=0) == {"feature": "ok"}
     assert calls["n"] == 2
 
 
@@ -76,7 +76,7 @@ def test_gives_up_after_all_attempts_fail(monkeypatch):
 
     monkeypatch.setattr(generator, "_generate_once", always_bad)
     with pytest.raises(ValueError):
-        generator.generate_test_cases("req", attempts=3)
+        generator.generate_test_cases("req", attempts=3, pause=0)
     assert calls["n"] == 3
 
 
@@ -89,5 +89,14 @@ def test_api_errors_are_not_retried(monkeypatch):
 
     monkeypatch.setattr(generator, "_generate_once", unauthorized)
     with pytest.raises(RuntimeError):
-        generator.generate_test_cases("req", attempts=3)
+        generator.generate_test_cases("req", attempts=3, pause=0)
     assert calls["n"] == 1
+
+
+def test_pause_between_attempts_is_applied(monkeypatch):
+    waits = []
+    monkeypatch.setattr(generator.time, "sleep", waits.append)
+    monkeypatch.setattr(generator, "_generate_once", lambda _r: (_ for _ in ()).throw(ValueError("bad json")))
+    with pytest.raises(ValueError):
+        generator.generate_test_cases("req", attempts=3, pause=7)
+    assert waits == [7, 7]  # between attempts only, not after the last one

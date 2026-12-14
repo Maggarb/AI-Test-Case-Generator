@@ -113,16 +113,98 @@ def test_cli_baseline_regression_exits_nonzero(tmp_path):
 
 
 def test_report_warns_when_runs_crashed(password_spec, capsys):
+    """Invalid JSON is a model failure: it counts as 0 and is flagged."""
     def broken(_req):
-        raise RuntimeError("API error 404: model_not_found")
+        raise ValueError("Model did not return valid JSON.\nError: bad")
 
     results = evaluate([password_spec], broken, runs=2)
     assert results["summary"]["crashed_runs"] == 2
-    assert "model_not_found" in results["summary"]["first_error"]
+    assert results["cases"]["password_reset"]["mean_score"] == 0.0
     run_evals.print_report(results)
     out = capsys.readouterr().out
-    assert "2 of 2 runs crashed" in out
-    assert "model_not_found" in out
+    assert "2 of 2 runs returned unusable output" in out
+
+
+def test_api_errors_are_skipped_not_scored(good_output, password_spec, capsys):
+    """A rate-limit or bad-key error says nothing about the model, so it is excluded from the score."""
+    answers = iter([RuntimeError("API error 404: model_not_found"), good_output])
+
+    def flaky(_req):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    results = evaluate([password_spec], flaky, runs=2)
+    case = results["cases"]["password_reset"]
+    assert case["scored_runs"] == 1 and case["skipped_runs"] == 1
+    assert case["mean_score"] == 1.0          # not dragged down by the skipped run
+    assert results["summary"]["skipped_runs"] == 1
+    run_evals.print_report(results)
+    out = capsys.readouterr().out
+    assert "1 of 2 runs were skipped" in out and "model_not_found" in out
+
+
+def test_all_runs_skipped_gives_zero_with_warning(password_spec):
+    def down(_req):
+        raise RuntimeError("API error 401: unauthorized")
+
+    results = evaluate([password_spec], down, runs=2)
+    assert results["cases"]["password_reset"]["scored_runs"] == 0
+    assert results["summary"]["mean_score"] == 0.0
+    assert results["summary"]["skipped_runs"] == 2
+
+
+def test_retry_after_is_parsed_and_used():
+    assert run_evals.retry_after_seconds("Please try again in 3.5s.") == 4.5
+    assert run_evals.retry_after_seconds("Please try again in 1m7.2s.") == 68.2
+    assert run_evals.retry_after_seconds("no hint here") is None
+
+    waits, calls = [], {"n": 0}
+
+    def limited(_req):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("API error 429: Please try again in 30s.")
+        return {"ok": True}
+
+    assert call_with_retry(limited, "r", sleep=waits.append) == {"ok": True}
+    assert waits == [31.0]
+
+
+def test_daily_limit_fails_fast_instead_of_waiting_for_minutes():
+    waits = []
+
+    def daily(_req):
+        raise RuntimeError("API error 429: tokens per day. Please try again in 14m30s.")
+
+    with pytest.raises(RuntimeError):
+        call_with_retry(daily, "r", sleep=waits.append)
+    assert waits == []
+
+
+def test_progress_callback_called_for_every_run(good_output, password_spec):
+    seen = []
+    evaluate([password_spec], lambda _r: good_output, runs=3,
+             on_progress=lambda cid, i, n, res, so_far: seen.append((cid, i, n)))
+    assert seen == [("password_reset", 0, 3), ("password_reset", 1, 3), ("password_reset", 2, 3)]
+
+
+def test_cli_prints_progress_and_removes_partial_file(tmp_path, capsys):
+    out = tmp_path / "r.json"
+    main(["--mock", "--runs", "1", "--only", "search", "--out", str(out)])
+    text = capsys.readouterr().out
+    assert "[1/1] search run 1/1" in text
+    assert out.exists() and not (tmp_path / "r.partial.json").exists()
+
+
+def test_inspect_failures_lists_every_run(tmp_path, capsys):
+    import inspect_run
+    out = tmp_path / "r.json"
+    main(["--mock", "--runs", "2", "--only", "search", "--out", str(out)])
+    inspect_run.main([str(out), "search", "--failures"])
+    text = capsys.readouterr().out
+    assert "search run 0" in text and "search run 1" in text and "scenario:" in text
 
 
 def test_no_crash_warning_for_normal_runs(good_output, password_spec, capsys):
@@ -208,3 +290,26 @@ def test_rescore_reflects_changed_keywords(good_output, password_spec):
     assert results["cases"]["password_reset"]["mean_score"] == 1.0
     assert new["cases"]["password_reset"]["mean_score"] < 1.0
     assert new["summary"]["mean_score"] == new["cases"]["password_reset"]["mean_score"]
+
+
+def test_inspect_run_survives_a_legacy_console_encoding(tmp_path):
+    """Regression test: a non-breaking hyphen in a title crashed printing under cp1252 on Windows."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    run = {"score": 0.9, "passed": False,
+           "checks": [{"name": "scenario: x", "passed": False, "detail": "no matching test case"}],
+           "output": {"feature": "f", "regression_risks": [], "test_cases": [
+               {"id": "TC-001", "category": "negative", "title": "Login with non\u2011existent email",
+                "preconditions": "p", "steps": ["a", "b"], "expected_result": "An error is shown", "priority": "low"}]}}
+    path = tmp_path / "r.json"
+    path.write_text(json.dumps({"meta": {}, "summary": {}, "cases": {"login": {"runs": [run]}}}), encoding="utf-8")
+
+    script = Path(run_evals.__file__).parent / "inspect_run.py"
+    env = dict(os.environ, PYTHONIOENCODING="cp1252")
+    proc = subprocess.run([sys.executable, str(script), str(path), "login", "--full"],
+                          capture_output=True, env=env)
+    assert proc.returncode == 0, proc.stderr.decode(errors="replace")
+    assert b"TC-001" in proc.stdout

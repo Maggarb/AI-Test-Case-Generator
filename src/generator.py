@@ -15,6 +15,8 @@ import argparse
 import urllib.request
 import urllib.error
 
+from validation import find_problem
+
 def get_api_key() -> str:
     """Read the Groq API key at call time (so the module can be imported without one)."""
     key = os.environ.get("GROQ_API_KEY")
@@ -119,15 +121,21 @@ def _generate_once(requirement: str) -> dict:
 
 
     try:
-        return json.loads(raw_text)
+        output = json.loads(raw_text)
     except json.JSONDecodeError as e:
         raise ValueError(f"Model did not return valid JSON.\nError: {e}\nRaw:\n{raw_text}")
+
+    problem = find_problem(output)
+    if problem:
+        raise ValueError(f"Model output failed validation: {problem}")
+    return output
 
 
 def generate_test_cases(requirement: str, attempts: int = None, pause: float = None) -> dict:
     """Generate test cases, retrying when the model returns invalid JSON.
 
-    LLMs sometimes produce malformed JSON, and a second attempt often (not always) fixes it.
+    LLMs sometimes produce malformed JSON, or JSON in the wrong shape (e.g. an invented category).
+    Both are caught and retried; a second attempt often (not always) fixes it.
     API errors (bad key, rate limit, unknown model) are not retried here.
     The number of attempts comes from GROQ_ATTEMPTS (default 3). A short pause between attempts
     (GROQ_RETRY_PAUSE seconds, default 10) keeps retries from tripping per-minute token limits.

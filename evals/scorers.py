@@ -7,19 +7,13 @@ simple approximation (see the README for its limits).
 
 import re
 import statistics
+import sys
 from dataclasses import dataclass, asdict
+from pathlib import Path
 
-ALLOWED_CATEGORIES = {"positive", "negative", "edge_case"}
-ALLOWED_PRIORITIES = {"high", "medium", "low"}
-REQUIRED_TC_FIELDS = {
-    "id": str,
-    "category": str,
-    "title": str,
-    "preconditions": str,
-    "steps": list,
-    "expected_result": str,
-    "priority": str,
-}
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from validation import ALLOWED_CATEGORIES, find_problem  # noqa: E402
+
 VAGUE_PHRASES = (
     "works correctly",
     "works as expected",
@@ -42,30 +36,8 @@ class Check:
 
 def check_schema(output) -> Check:
     """Is the output shaped exactly like the prompt asked for?"""
-    if not isinstance(output, dict):
-        return Check("schema", False, "output is not a JSON object")
-    if not isinstance(output.get("feature"), str) or not output["feature"].strip():
-        return Check("schema", False, "missing or empty 'feature'")
-    cases = output.get("test_cases")
-    if not isinstance(cases, list) or not cases:
-        return Check("schema", False, "'test_cases' missing or empty")
-    risks = output.get("regression_risks")
-    if not isinstance(risks, list) or not all(isinstance(r, str) for r in risks):
-        return Check("schema", False, "'regression_risks' missing or not a list of strings")
-
-    for i, tc in enumerate(cases):
-        if not isinstance(tc, dict):
-            return Check("schema", False, f"test case {i} is not an object")
-        for field, expected_type in REQUIRED_TC_FIELDS.items():
-            if not isinstance(tc.get(field), expected_type):
-                return Check("schema", False, f"test case {i}: '{field}' missing or wrong type")
-        if tc["category"] not in ALLOWED_CATEGORIES:
-            return Check("schema", False, f"test case {i}: bad category '{tc['category']}'")
-        if tc["priority"] not in ALLOWED_PRIORITIES:
-            return Check("schema", False, f"test case {i}: bad priority '{tc['priority']}'")
-        if not tc["steps"] or not all(isinstance(s, str) and s.strip() for s in tc["steps"]):
-            return Check("schema", False, f"test case {i}: steps empty or contain blanks")
-    return Check("schema", True)
+    problem = find_problem(output)
+    return Check("schema", problem is None, problem or "")
 
 
 def check_unique_ids(output) -> Check:

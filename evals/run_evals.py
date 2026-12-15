@@ -233,6 +233,23 @@ def mock_generate(_requirement: str) -> dict:
     }
 
 
+def failure_messages(results: dict, comparison=None, fail_under=None) -> list:
+    """Reasons this run should fail a CI check. An empty list means it passed.
+
+    A run where nothing could be scored (for example a missing API key) must NOT pass silently.
+    """
+    runs = results["meta"]["runs_per_case"]
+    scored = sum(c.get("scored_runs", runs) for c in results["cases"].values())
+    messages = []
+    if scored == 0:
+        messages.append("no runs could be scored (see the skipped-run warning above)")
+    if comparison and comparison["regressions"]:
+        messages.append(f"regression in {', '.join(comparison['regressions'])}")
+    if fail_under is not None and results["summary"]["mean_score"] < fail_under:
+        messages.append(f"overall score {results['summary']['mean_score']:.2f} < {fail_under}")
+    return messages
+
+
 def make_progress(out_path: Path, runs: int, total_cases: int, meta: dict):
     """Print one line per run and keep a partial results file, so a stopped run is not lost."""
     done = {"n": 0}
@@ -304,13 +321,10 @@ def main(argv=None) -> int:
         partial_path.unlink()
     print(f"\nSaved results to {out}")
 
-    exit_code = 0
-    if comparison and comparison["regressions"]:
-        print(f"FAIL: regression in {', '.join(comparison['regressions'])}")
-        exit_code = 1
-    if args.fail_under is not None and results["summary"]["mean_score"] < args.fail_under:
-        print(f"FAIL: overall score {results['summary']['mean_score']:.2f} < {args.fail_under}")
-        exit_code = 1
+    failures = failure_messages(results, comparison, args.fail_under)
+    for message in failures:
+        print(f"FAIL: {message}")
+    exit_code = 1 if failures else 0
     return exit_code
 
 

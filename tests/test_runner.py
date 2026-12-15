@@ -327,3 +327,31 @@ def test_rescore_recognises_api_errors_saved_by_older_versions(good_output, pass
     case = new["cases"]["password_reset"]
     assert case["scored_runs"] == 1 and case["skipped_runs"] == 1
     assert case["mean_score"] == 1.0
+
+
+def test_run_where_nothing_was_scored_fails_ci(password_spec):
+    """A missing key or dead API must not produce a green check that measured nothing."""
+    def down(_req):
+        raise RuntimeError("API error 401: unauthorized")
+
+    results = evaluate([password_spec], down, runs=2)
+    messages = run_evals.failure_messages(results)
+    assert any("no runs could be scored" in m for m in messages)
+
+
+def test_healthy_run_has_no_failure_messages(good_output, password_spec):
+    results = evaluate([password_spec], lambda _r: good_output, runs=2)
+    assert run_evals.failure_messages(results) == []
+
+
+def test_partly_skipped_run_still_passes(good_output, password_spec):
+    answers = iter([RuntimeError("API error 429: tokens per day"), good_output])
+
+    def flaky(_req):
+        a = next(answers)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    results = evaluate([password_spec], flaky, runs=2, sleep=lambda _s: None)
+    assert run_evals.failure_messages(results) == []   # one run was scored and fine

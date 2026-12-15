@@ -1,11 +1,9 @@
 name: Evals
 
-# Runs the real model, so it is manual or scheduled, not on every push.
-# Add your key under: Settings > Secrets and variables > Actions > GROQ_API_KEY
+# Runs the real model, so it is started by hand: Actions tab > Evals > Run workflow.
+# Needs a repository secret named GROQ_API_KEY (Settings > Secrets and variables > Actions).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
 
 jobs:
   evals:

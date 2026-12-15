@@ -11,6 +11,10 @@ This tool takes a feature requirement (text or file), sends it to the Groq API, 
 
 The generated test cases can be displayed in the terminal or exported to CSV for use with tools such as Jira, TestRail, or Xray.
 
+**Also in this repo:** an evaluation harness that measures how complete and reliable the generated test
+cases are, with a baseline and results (see [Evaluating the generator](#evaluating-the-generator) and
+[Results](#results)).
+
 ---
 
 ## Features
@@ -96,6 +100,8 @@ python src/generator.py --file examples/sample_requirement.txt --csv output.csv
 ---
 
 ## Example Output
+
+(Illustrative; real output varies by model and by run.)
 
 ```text
 ======================================================================

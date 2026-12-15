@@ -245,3 +245,45 @@ interrupted run is not lost completely.
   stay unmet. This is a judgement call: a stricter reading of "test one rule at a time".
 - *A missing test is a finding, not a scorer bug.* For example, the model often omits "log in before the email
   is verified" and "upload several files at once".
+
+**Output validation in the generator:** the model's answer is checked against the expected structure
+(`src/validation.py`) before it is returned. If it is malformed, for example an invented test-case category
+such as `regression_risk` (seen in one eval run), the generator retries instead of passing broken data on.
+The eval scorer uses the same definition, so the product and the eval agree on what a valid answer is.
+
+## Results
+
+Three full runs with `openai/gpt-oss-20b` (8 requirements x 3 runs each). Mean score is the average share of
+checks passed; "full passes" counts runs where every check passed.
+
+| Case | Baseline | Prompt v2 | v2 + output validation |
+|---|---|---|---|
+| password_reset | 0.91 | 1.00 | 0.94 |
+| login_lockout | 0.97 | 1.00 | 1.00 |
+| shopping_cart | 1.00 | 0.97 | 0.97 |
+| registration | 0.97 | 0.92 | 0.89 |
+| search | 1.00 | 1.00 | 1.00 |
+| file_upload | 0.91 | 0.91 | 0.91 |
+| money_transfer | 1.00 | 1.00 | 1.00 |
+| wishlist_reservation | 0.94 | 0.67* | 0.94 |
+| **Overall mean score** | **0.96** | **0.93** | **0.96** |
+| Runs passing every check | 15 / 24 | 17 / 24 | 14 / 24 |
+
+\* One run returned an invented test-case category (`regression_risk`) and scored 0. This is what led to
+adding output validation with retry to the generator.
+
+**What the results do and do not show**
+
+- *Run-to-run noise is about 0.05 to 0.06 per case.* Prompt v2 and the last column use the same prompt and
+  still differ by that much, so the prompt change did not produce a measurable improvement. It stays because
+  its rules (one test per rule, executable steps) are sound test design, not because the numbers prove it.
+- *Output validation is justified by reliability, not by the score.* The malformed output it guards against
+  occurred in 1 of 24 runs, too rare for this experiment to confirm the effect.
+- *One gap is reproducible:* the model never wrote a test for uploading several files at once (missed in 9 of
+  9 runs across all three configurations); no prompt wording changed that.
+- Detecting a prompt effect of a few hundredths would need roughly 10 runs per case, more than the free tier
+  allows in a day.
+- The dataset's scenarios and keywords were refined after reading earlier model output, so the scores are
+  somewhat optimistic compared with a fresh set of requirements.
+
+Result files: `evals/baseline.json`, `evals/prompt-v2.json`, `evals/validate-v1.json`.
